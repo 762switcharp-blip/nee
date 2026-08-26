@@ -1,0 +1,1332 @@
+--//======================================================
+--// 3 HUB
+--// Made by shiichange
+--// Black & White GUI
+--// PC + Mobile
+--//======================================================
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+--//======================================================
+--// LOAD RAYFIELD
+--//======================================================
+
+local Rayfield = loadstring(game:HttpGet(
+    "https://sirius.menu/rayfield"
+))()
+
+--//======================================================
+--// SETTINGS
+--//======================================================
+
+local AimbotEnabled = false
+local WallCheckEnabled = false
+local TeamCheckEnabled = false
+local AimAtPart = "HumanoidRootPart"
+
+local ESPEnabled = false
+local ESPNames = false
+local ESPDistance = false
+
+local InfiniteJump = false
+local WalkSpeed = 16
+
+local FlyEnabled = false
+local FlySpeed = 60
+
+local NoClipEnabled = false
+
+--//======================================================
+--// STORAGE
+--//======================================================
+
+local ESPObjects = {}
+local ESPConnections = {}
+
+local FlyVelocity = nil
+local FlyGyro = nil
+local FlyConnection = nil
+
+local NoClipConnection = nil
+
+--//======================================================
+--// CHARACTER
+--//======================================================
+
+local function getCharacter()
+
+    local character = LocalPlayer.Character
+
+    if not character then
+        return nil, nil, nil
+    end
+
+    local humanoid =
+        character:FindFirstChildOfClass("Humanoid")
+
+    local root =
+        character:FindFirstChild("HumanoidRootPart")
+
+    return character, humanoid, root
+end
+
+--//======================================================
+--// ESP REMOVE
+--//======================================================
+
+local function removePlayerESP(player)
+
+    local data = ESPObjects[player]
+
+    if not data then
+        return
+    end
+
+    if data.Highlight then
+        data.Highlight:Destroy()
+    end
+
+    if data.Billboard then
+        data.Billboard:Destroy()
+    end
+
+    ESPObjects[player] = nil
+end
+
+--//======================================================
+--// ESP ADD
+--//======================================================
+
+local function addPlayerESP(player)
+
+    if player == LocalPlayer or not ESPEnabled then
+        return
+    end
+
+    local character = player.Character
+
+    if not character then
+        return
+    end
+
+    local head = character:FindFirstChild("Head")
+
+    if not head then
+        return
+    end
+
+    removePlayerESP(player)
+
+    local data = {}
+
+    local highlight = Instance.new("Highlight")
+
+    highlight.Name = "3HubESP"
+    highlight.Adornee = character
+    highlight.Enabled = true
+    highlight.DepthMode =
+        Enum.HighlightDepthMode.AlwaysOnTop
+
+    highlight.FillColor =
+        Color3.fromRGB(255, 255, 255)
+
+    highlight.FillTransparency = 0.65
+
+    highlight.OutlineColor =
+        Color3.fromRGB(255, 255, 255)
+
+    highlight.OutlineTransparency = 0
+
+    highlight.Parent = character
+
+    data.Highlight = highlight
+
+    local billboard = Instance.new("BillboardGui")
+
+    billboard.Name = "3HubESPInfo"
+    billboard.Adornee = head
+    billboard.Size = UDim2.new(0, 180, 0, 35)
+    billboard.StudsOffset = Vector3.new(0, 2.8, 0)
+    billboard.AlwaysOnTop = true
+    billboard.Enabled = false
+    billboard.Parent = head
+
+    local label = Instance.new("TextLabel")
+
+    label.BackgroundTransparency = 1
+    label.Size = UDim2.fromScale(1, 1)
+    label.Font = Enum.Font.GothamBold
+
+    label.TextColor3 =
+        Color3.fromRGB(255, 255, 255)
+
+    label.TextStrokeTransparency = 0
+    label.TextScaled = true
+    label.Parent = billboard
+
+    data.Billboard = billboard
+    data.Label = label
+
+    ESPObjects[player] = data
+end
+
+--//======================================================
+--// ESP TEXT
+--//======================================================
+
+local function updateESPText()
+
+    local myCharacter = LocalPlayer.Character
+
+    local myRoot =
+        myCharacter
+        and myCharacter:FindFirstChild("HumanoidRootPart")
+
+    for player, data in pairs(ESPObjects) do
+
+        if data.Billboard and data.Label then
+
+            local parts = {}
+
+            if ESPNames then
+                table.insert(parts, player.DisplayName)
+            end
+
+            if ESPDistance
+                and myRoot
+                and player.Character then
+
+                local root =
+                    player.Character:FindFirstChild(
+                        "HumanoidRootPart"
+                    )
+
+                if root then
+
+                    local distance = math.floor(
+                        (
+                            myRoot.Position
+                            - root.Position
+                        ).Magnitude
+                    )
+
+                    table.insert(
+                        parts,
+                        "[" .. distance .. "m]"
+                    )
+                end
+            end
+
+            data.Label.Text =
+                table.concat(parts, " ")
+
+            data.Billboard.Enabled =
+                #parts > 0
+        end
+    end
+end
+
+--//======================================================
+--// ESP ENABLE
+--//======================================================
+
+local function enableESP()
+
+    ESPEnabled = true
+
+    for _, player in ipairs(
+        Players:GetPlayers()
+    ) do
+
+        if player ~= LocalPlayer then
+            addPlayerESP(player)
+        end
+    end
+
+    updateESPText()
+end
+
+--//======================================================
+--// ESP DISABLE
+--//======================================================
+
+local function disableESP()
+
+    ESPEnabled = false
+
+    for player in pairs(ESPObjects) do
+        removePlayerESP(player)
+    end
+end
+
+--//======================================================
+--// PLAYER ESP CONNECTIONS
+--//======================================================
+
+local function setupPlayer(player)
+
+    if player == LocalPlayer then
+        return
+    end
+
+    if ESPConnections[player] then
+        ESPConnections[player]:Disconnect()
+    end
+
+    ESPConnections[player] =
+        player.CharacterAdded:Connect(function()
+
+            task.wait(0.5)
+
+            if ESPEnabled then
+                addPlayerESP(player)
+                updateESPText()
+            end
+        end)
+
+    if ESPEnabled then
+
+        task.defer(function()
+            addPlayerESP(player)
+            updateESPText()
+        end)
+
+    end
+end
+
+for _, player in ipairs(
+    Players:GetPlayers()
+) do
+    setupPlayer(player)
+end
+
+Players.PlayerAdded:Connect(setupPlayer)
+
+Players.PlayerRemoving:Connect(function(player)
+
+    removePlayerESP(player)
+
+    if ESPConnections[player] then
+        ESPConnections[player]:Disconnect()
+        ESPConnections[player] = nil
+    end
+end)
+
+task.spawn(function()
+
+    while task.wait(0.25) do
+
+        if ESPEnabled then
+            updateESPText()
+        end
+
+    end
+end)
+
+--//======================================================
+--// AIMBOT
+--//======================================================
+
+local function isValidTarget(player)
+
+    if player == LocalPlayer then
+        return false
+    end
+
+    if TeamCheckEnabled
+        and player.Team == LocalPlayer.Team then
+
+        return false
+    end
+
+    local character = player.Character
+
+    if not character then
+        return false
+    end
+
+    local humanoid =
+        character:FindFirstChildOfClass("Humanoid")
+
+    if not humanoid or humanoid.Health <= 0 then
+        return false
+    end
+
+    local targetPart =
+        character:FindFirstChild(AimAtPart)
+
+    if not targetPart then
+        return false
+    end
+
+    if WallCheckEnabled then
+
+        local origin =
+            Camera.CFrame.Position
+
+        local direction =
+            targetPart.Position - origin
+
+        local params =
+            RaycastParams.new()
+
+        params.FilterType =
+            Enum.RaycastFilterType.Exclude
+
+        params.FilterDescendantsInstances = {
+            LocalPlayer.Character
+        }
+
+        local result =
+            workspace:Raycast(
+                origin,
+                direction,
+                params
+            )
+
+        if result
+            and not result.Instance:IsDescendantOf(
+                character
+            ) then
+
+            return false
+        end
+    end
+
+    return true
+end
+
+local function getClosestTarget()
+
+    local closestPlayer = nil
+    local closestDistance = math.huge
+
+    local viewportCenter =
+        Vector2.new(
+            Camera.ViewportSize.X / 2,
+            Camera.ViewportSize.Y / 2
+        )
+
+    for _, player in ipairs(
+        Players:GetPlayers()
+    ) do
+
+        if isValidTarget(player) then
+
+            local character = player.Character
+
+            local targetPart =
+                character
+                and character:FindFirstChild(
+                    AimAtPart
+                )
+
+            if targetPart then
+
+                local screenPosition,
+                    onScreen =
+                    Camera:WorldToViewportPoint(
+                        targetPart.Position
+                    )
+
+                if onScreen then
+
+                    local distance =
+                        (
+                            Vector2.new(
+                                screenPosition.X,
+                                screenPosition.Y
+                            )
+                            - viewportCenter
+                        ).Magnitude
+
+                    if distance < closestDistance then
+
+                        closestDistance =
+                            distance
+
+                        closestPlayer =
+                            player
+                    end
+                end
+            end
+        end
+    end
+
+    return closestPlayer
+end
+
+local function aimAtTarget()
+
+    if not AimbotEnabled then
+        return
+    end
+
+    local target =
+        getClosestTarget()
+
+    if not target or not target.Character then
+        return
+    end
+
+    local targetPart =
+        target.Character:FindFirstChild(
+            AimAtPart
+        )
+
+    if not targetPart then
+        return
+    end
+
+    Camera.CFrame =
+        CFrame.lookAt(
+            Camera.CFrame.Position,
+            targetPart.Position
+        )
+end
+
+RunService.RenderStepped:Connect(function()
+
+    if AimbotEnabled then
+        aimAtTarget()
+    end
+
+end)
+
+--//======================================================
+--// CAMERA-CONTROLLED FLY
+--//======================================================
+
+local function stopFly()
+
+    FlyEnabled = false
+
+    if FlyConnection then
+        FlyConnection:Disconnect()
+        FlyConnection = nil
+    end
+
+    if FlyVelocity then
+        FlyVelocity:Destroy()
+        FlyVelocity = nil
+    end
+
+    if FlyGyro then
+        FlyGyro:Destroy()
+        FlyGyro = nil
+    end
+
+    local _, humanoid =
+        getCharacter()
+
+    if humanoid then
+        humanoid.AutoRotate = true
+    end
+end
+
+local function startFly()
+
+    local character,
+        humanoid,
+        root =
+        getCharacter()
+
+    if not character
+        or not humanoid
+        or not root then
+
+        return
+    end
+
+    stopFly()
+
+    FlyEnabled = true
+
+    FlyVelocity =
+        Instance.new("BodyVelocity")
+
+    FlyVelocity.Name =
+        "3HubFlyVelocity"
+
+    FlyVelocity.MaxForce =
+        Vector3.new(
+            math.huge,
+            math.huge,
+            math.huge
+        )
+
+    FlyVelocity.Velocity =
+        Vector3.zero
+
+    FlyVelocity.Parent = root
+
+    FlyGyro =
+        Instance.new("BodyGyro")
+
+    FlyGyro.Name =
+        "3HubFlyGyro"
+
+    FlyGyro.MaxTorque =
+        Vector3.new(
+            math.huge,
+            math.huge,
+            math.huge
+        )
+
+    FlyGyro.P = 10000
+
+    FlyGyro.CFrame =
+        root.CFrame
+
+    FlyGyro.Parent = root
+
+    humanoid.AutoRotate = false
+
+    FlyConnection =
+        RunService.RenderStepped:Connect(
+            function()
+
+                if not FlyEnabled then
+                    return
+                end
+
+                local currentCharacter,
+                    currentHumanoid,
+                    currentRoot =
+                    getCharacter()
+
+                if not currentCharacter
+                    or not currentHumanoid
+                    or not currentRoot then
+
+                    return
+                end
+
+                --// Normal Roblox movement input.
+                --// Works with mobile thumbstick and PC WASD.
+                local moveDirection =
+                    currentHumanoid.MoveDirection
+
+                --// Camera determines complete flight direction.
+                local cameraDirection =
+                    Camera.CFrame.LookVector
+
+                if moveDirection.Magnitude > 0 then
+
+                    FlyVelocity.Velocity =
+                        cameraDirection.Unit
+                        * FlySpeed
+
+                else
+
+                    FlyVelocity.Velocity =
+                        Vector3.zero
+                end
+
+                --// Face camera direction.
+                FlyGyro.CFrame =
+                    CFrame.lookAt(
+                        currentRoot.Position,
+                        currentRoot.Position
+                        + cameraDirection
+                    )
+            end
+        )
+end
+
+--//======================================================
+--// NO CLIP
+--//======================================================
+
+local function stopNoClip()
+
+    NoClipEnabled = false
+
+    if NoClipConnection then
+        NoClipConnection:Disconnect()
+        NoClipConnection = nil
+    end
+
+    local character =
+        LocalPlayer.Character
+
+    if character then
+
+        for _, object in ipairs(
+            character:GetDescendants()
+        ) do
+
+            if object:IsA("BasePart") then
+                object.CanCollide = true
+            end
+
+        end
+    end
+end
+
+local function startNoClip()
+
+    NoClipEnabled = true
+
+    if NoClipConnection then
+        NoClipConnection:Disconnect()
+    end
+
+    NoClipConnection =
+        RunService.Stepped:Connect(
+            function()
+
+                if not NoClipEnabled then
+                    return
+                end
+
+                local character =
+                    LocalPlayer.Character
+
+                if not character then
+                    return
+                end
+
+                for _, object in ipairs(
+                    character:GetDescendants()
+                ) do
+
+                    if object:IsA("BasePart") then
+                        object.CanCollide = false
+                    end
+
+                end
+            end
+        )
+end
+
+--//======================================================
+--// RAYFIELD WINDOW
+--//======================================================
+
+local Window =
+    Rayfield:CreateWindow({
+
+        Name = "3 Hub",
+
+        Icon = 0,
+
+        LoadingTitle = "3 Hub",
+
+        LoadingSubtitle =
+            "Made by shiichange",
+
+        Theme = "Default",
+
+        DisableRayfieldPrompts = false,
+
+        DisableBuildWarnings = true,
+
+        ConfigurationSaving = {
+            Enabled = true,
+            FolderName = "3Hub",
+            FileName = "3HubConfig"
+        },
+
+        Discord = {
+            Enabled = false,
+            Invite = "",
+            RememberJoins = false
+        },
+
+        KeySystem = false
+    })
+
+--//======================================================
+--// AIMBOT TAB
+--//======================================================
+
+local AimbotTab =
+    Window:CreateTab(
+        "Aimbot",
+        4483362458
+    )
+
+AimbotTab:CreateSection(
+    "Aimbot Settings"
+)
+
+AimbotTab:CreateToggle({
+
+    Name = "Aimbot",
+
+    CurrentValue = false,
+
+    Flag = "AimbotEnabled",
+
+    Callback = function(Value)
+
+        AimbotEnabled = Value
+
+    end
+})
+
+AimbotTab:CreateButton({
+
+    Name = "Switch Aim Part",
+
+    Callback = function()
+
+        if AimAtPart ==
+            "HumanoidRootPart" then
+
+            AimAtPart = "Head"
+
+        else
+
+            AimAtPart =
+                "HumanoidRootPart"
+
+        end
+
+        Rayfield:Notify({
+
+            Title = "3 Hub",
+
+            Content =
+                "Aiming at: "
+                .. AimAtPart,
+
+            Duration = 2
+        })
+    end
+})
+
+AimbotTab:CreateToggle({
+
+    Name = "Wall Check",
+
+    CurrentValue = false,
+
+    Flag = "WallCheck",
+
+    Callback = function(Value)
+
+        WallCheckEnabled = Value
+
+    end
+})
+
+AimbotTab:CreateToggle({
+
+    Name = "Team Check",
+
+    CurrentValue = false,
+
+    Flag = "TeamCheck",
+
+    Callback = function(Value)
+
+        TeamCheckEnabled = Value
+
+    end
+})
+
+--//======================================================
+--// ESP TAB
+--//======================================================
+
+local ESPTab =
+    Window:CreateTab(
+        "ESP",
+        "eye"
+    )
+
+ESPTab:CreateSection(
+    "Player ESP"
+)
+
+ESPTab:CreateToggle({
+
+    Name = "Player ESP",
+
+    CurrentValue = false,
+
+    Flag = "PlayerESP",
+
+    Callback = function(Value)
+
+        if Value then
+            enableESP()
+        else
+            disableESP()
+        end
+
+    end
+})
+
+ESPTab:CreateToggle({
+
+    Name = "Names",
+
+    CurrentValue = false,
+
+    Flag = "ESPNames",
+
+    Callback = function(Value)
+
+        ESPNames = Value
+        updateESPText()
+
+    end
+})
+
+ESPTab:CreateToggle({
+
+    Name = "Distance",
+
+    CurrentValue = false,
+
+    Flag = "ESPDistance",
+
+    Callback = function(Value)
+
+        ESPDistance = Value
+        updateESPText()
+
+    end
+})
+
+ESPTab:CreateButton({
+
+    Name = "Refresh ESP",
+
+    Callback = function()
+
+        if ESPEnabled then
+
+            disableESP()
+
+            task.wait(0.1)
+
+            enableESP()
+
+        end
+
+        Rayfield:Notify({
+
+            Title = "3 Hub",
+
+            Content =
+                "ESP Refreshed",
+
+            Duration = 2
+        })
+    end
+})
+
+--//======================================================
+--// MISC TAB
+--//======================================================
+
+local MiscTab =
+    Window:CreateTab(
+        "Misc",
+        4483362458
+    )
+
+MiscTab:CreateSection(
+    "Movement"
+)
+
+--// Infinite Jump
+MiscTab:CreateToggle({
+
+    Name = "Infinite Jump",
+
+    CurrentValue = false,
+
+    Flag = "InfiniteJump",
+
+    Callback = function(Value)
+
+        InfiniteJump = Value
+
+    end
+})
+
+UserInputService.JumpRequest:Connect(
+    function()
+
+        if not InfiniteJump then
+            return
+        end
+
+        local _, humanoid =
+            getCharacter()
+
+        if humanoid then
+
+            humanoid:ChangeState(
+                Enum.HumanoidStateType.Jumping
+            )
+
+        end
+    end
+)
+
+--// Walk Speed
+MiscTab:CreateSlider({
+
+    Name = "Walk Speed",
+
+    Range = {16, 100},
+
+    Increment = 1,
+
+    Suffix = " Speed",
+
+    CurrentValue = 16,
+
+    Flag = "WalkSpeed",
+
+    Callback = function(Value)
+
+        WalkSpeed = Value
+
+        local _, humanoid =
+            getCharacter()
+
+        if humanoid then
+            humanoid.WalkSpeed =
+                WalkSpeed
+        end
+    end
+})
+
+--//======================================================
+--// FLY / NO CLIP
+--//======================================================
+
+MiscTab:CreateSection(
+    "Fly / No Clip"
+)
+
+MiscTab:CreateToggle({
+
+    Name = "Fly",
+
+    CurrentValue = false,
+
+    Flag = "FlyEnabled",
+
+    Callback = function(Value)
+
+        if Value then
+
+            startFly()
+
+            Rayfield:Notify({
+
+                Title = "3 Hub",
+
+                Content =
+                    "Camera Fly Enabled",
+
+                Duration = 2
+            })
+
+        else
+
+            stopFly()
+
+            Rayfield:Notify({
+
+                Title = "3 Hub",
+
+                Content =
+                    "Fly Disabled",
+
+                Duration = 2
+            })
+        end
+    end
+})
+
+MiscTab:CreateSlider({
+
+    Name = "Fly Speed",
+
+    Range = {20, 200},
+
+    Increment = 5,
+
+    Suffix = " Speed",
+
+    CurrentValue = 60,
+
+    Flag = "FlySpeed",
+
+    Callback = function(Value)
+
+        FlySpeed = Value
+
+    end
+})
+
+MiscTab:CreateToggle({
+
+    Name = "No Clip",
+
+    CurrentValue = false,
+
+    Flag = "NoClipEnabled",
+
+    Callback = function(Value)
+
+        if Value then
+
+            startNoClip()
+
+        else
+
+            stopNoClip()
+
+        end
+    end
+})
+
+--//======================================================
+--// RESPAWN
+--//======================================================
+
+LocalPlayer.CharacterAdded:Connect(
+    function(character)
+
+        stopFly()
+        stopNoClip()
+
+        task.wait(0.5)
+
+        local humanoid =
+            character:WaitForChild(
+                "Humanoid"
+            )
+
+        humanoid.WalkSpeed =
+            WalkSpeed
+    end
+)
+
+--//======================================================
+--// INFO TAB
+--//======================================================
+
+local InfoTab =
+    Window:CreateTab(
+        "Info",
+        4483362458
+    )
+
+InfoTab:CreateSection(
+    "3 Hub"
+)
+
+InfoTab:CreateLabel(
+    "3 Hub",
+    4483362458,
+    Color3.fromRGB(
+        255,
+        255,
+        255
+    ),
+    false
+)
+
+InfoTab:CreateLabel(
+    "Made by shiichange",
+    4483362458,
+    Color3.fromRGB(
+        255,
+        255,
+        255
+    ),
+    false
+)
+
+InfoTab:CreateLabel(
+    "UI: Rayfield",
+    4483362458,
+    Color3.fromRGB(
+        255,
+        255,
+        255
+    ),
+    false
+)
+
+InfoTab:CreateLabel(
+    "Mobile Camera Fly",
+    4483362458,
+    Color3.fromRGB(
+        255,
+        255,
+        255
+    ),
+    false
+)
+
+--//======================================================
+--// MOBILE 3 BUTTON
+--//======================================================
+
+local MobileGui =
+    Instance.new("ScreenGui")
+
+MobileGui.Name =
+    "3HubMobileToggle"
+
+MobileGui.ResetOnSpawn =
+    false
+
+MobileGui.IgnoreGuiInset =
+    true
+
+MobileGui.Parent =
+    PlayerGui
+
+local ToggleButton =
+    Instance.new("TextButton")
+
+ToggleButton.Name =
+    "3HubToggle"
+
+ToggleButton.Size =
+    UDim2.fromOffset(
+        55,
+        55
+    )
+
+ToggleButton.Position =
+    UDim2.new(
+        0,
+        15,
+        0.5,
+        -25
+    )
+
+ToggleButton.BackgroundColor3 =
+    Color3.fromRGB(
+        15,
+        15,
+        15
+    )
+
+ToggleButton.BackgroundTransparency =
+    0.05
+
+ToggleButton.Text =
+    "3"
+
+ToggleButton.TextColor3 =
+    Color3.fromRGB(
+        255,
+        255,
+        255
+    )
+
+ToggleButton.TextSize =
+    25
+
+ToggleButton.Font =
+    Enum.Font.GothamBold
+
+ToggleButton.Parent =
+    MobileGui
+
+local Corner =
+    Instance.new("UICorner")
+
+Corner.CornerRadius =
+    UDim.new(
+        1,
+        0
+    )
+
+Corner.Parent =
+    ToggleButton
+
+local Stroke =
+    Instance.new("UIStroke")
+
+Stroke.Color =
+    Color3.fromRGB(
+        255,
+        255,
+        255
+    )
+
+Stroke.Thickness =
+    1.5
+
+Stroke.Parent =
+    ToggleButton
+
+local GuiVisible = true
+
+local function toggleGUI()
+
+    GuiVisible =
+        not GuiVisible
+
+    local rayfieldGui =
+        PlayerGui:FindFirstChild(
+            "Rayfield"
+        )
+
+    if rayfieldGui then
+
+        rayfieldGui.Enabled =
+            GuiVisible
+
+    end
+end
+
+ToggleButton.MouseButton1Click:Connect(
+    toggleGUI
+)
+
+--//======================================================
+--// RIGHT SHIFT
+--//======================================================
+
+UserInputService.InputBegan:Connect(
+    function(input, gameProcessed)
+
+        if gameProcessed then
+            return
+        end
+
+        if input.KeyCode ==
+            Enum.KeyCode.RightShift then
+
+            toggleGUI()
+
+        end
+    end
+)
+
+--//======================================================
+--// STARTUP
+--//======================================================
+
+Rayfield:Notify({
+
+    Title = "3 Hub",
+
+    Content =
+        "Loaded successfully • Made by shiichange",
+
+    Duration = 4
+})
